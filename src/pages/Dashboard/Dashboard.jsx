@@ -2891,7 +2891,7 @@ const initiateWorkflow = async (promptId) => {
     return (
       <div className="h-screen w-screen bg-bg flex flex-col items-center justify-center gap-6">
         <div className="w-16 h-16 relative">
-          <div className="absolute inset-0 border-4 border-primary/20 rounded-xl" />
+          <div className="absolute inset-0 border-4 rounded-xl" />
           <div className="absolute inset-0 border-4 border-t-primary rounded-xl animate-spin" />
         </div>
         <div className="flex flex-col items-center gap-2 animate-pulse">

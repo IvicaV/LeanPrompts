@@ -3114,7 +3114,7 @@ export default function Popup() {
                         store.isLoading ? (
                             <div className="absolute inset-0 pb-36 flex flex-col items-center justify-center gap-4 animate-fade-in pointer-events-none">
                                 <div className="w-10 h-10 relative">
-                                    <div className="absolute inset-0 border-[3px] border-primary/20 rounded-xl" />
+                                    <div className="absolute inset-0 border-[3px] rounded-xl" />
                                     <div className="absolute inset-0 border-[3px] border-t-primary rounded-xl animate-spin" />
                                 </div>
                                 <span className="text-[11px] text-text-muted font-medium uppercase tracking-widest animate-pulse">Loading Library...</span>
