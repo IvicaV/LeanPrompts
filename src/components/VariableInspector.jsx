@@ -32,6 +32,8 @@ import { filterOversizedFiles, formatFileSize } from '../utils/formatFileSize';
 import { enableDragSelectScroll } from '../utils/scrollHelper';
 import ConfirmationModal from './ConfirmationModal';
 
+const isGhostFile = (f) => Boolean(f && (f.isGhost || (!f.data && !(f instanceof Blob))));
+
 const isValueEqual = (val1, val2) => {
     if (val1 === val2) return true;
     if (!val1 && !val2) return true;
@@ -435,7 +437,11 @@ function VariableInspector({
             // Datei-Arrays vergleichen
             if (Array.isArray(activeVal) && Array.isArray(loadedVal)) {
                 if (activeVal.length !== loadedVal.length) return true;
-                return activeVal.some((file, idx) => file.name !== loadedVal[idx]?.name || file.size !== loadedVal[idx]?.size);
+                return activeVal.some((file, idx) =>
+                    file?.name !== loadedVal[idx]?.name ||
+                    file?.size !== loadedVal[idx]?.size ||
+                    isGhostFile(file) !== isGhostFile(loadedVal[idx])
+                );
             }
             return String(activeVal || "") !== String(loadedVal || "");
         });
@@ -446,7 +452,11 @@ function VariableInspector({
         const currentFiles = files || [];
         const presetFiles = presets[lastLoadedPreset].files || [];
         if (currentFiles.length !== presetFiles.length) return true;
-        if (currentFiles.some((file, idx) => file.name !== presetFiles[idx]?.name || file.size !== presetFiles[idx]?.size)) return true;
+        if (currentFiles.some((file, idx) =>
+            file?.name !== presetFiles[idx]?.name ||
+            file?.size !== presetFiles[idx]?.size ||
+            isGhostFile(file) !== isGhostFile(presetFiles[idx])
+        )) return true;
 
         return false;
     }, [lastLoadedPreset, presets, values, variables, files]);
@@ -1431,7 +1441,10 @@ const arePropsEqual = (prevProps, nextProps) => {
 
     // 3. Files metadata comparison
     if (prevProps.files?.length !== nextProps.files?.length) return false;
-    if (prevProps.files?.some((f, i) => f.name !== nextProps.files[i].name || f.size !== nextProps.files[i].size)) return false;
+    if (prevProps.files?.some((f, i) => {
+        const nextF = nextProps.files[i];
+        return f?.name !== nextF?.name || f?.size !== nextF?.size || isGhostFile(f) !== isGhostFile(nextF);
+    })) return false;
 
     // 4. Ignored variables comparison
     if (prevProps.ignoredVariables?.length !== nextProps.ignoredVariables?.length) return false;

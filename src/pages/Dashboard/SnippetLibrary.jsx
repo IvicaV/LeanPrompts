@@ -105,6 +105,7 @@ export default function SnippetLibrary({
         saveSnippet,
         deleteSnippet,
         checkSnippetUsage,
+        checkBulkSnippetUsage,
         inlineSnippetInPrompts,
         renameSnippetEverywhere, // Renames in prompts + knowledge tiles
         removeSnippetRefsFromPrompts, // NEW

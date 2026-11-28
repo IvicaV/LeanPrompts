@@ -341,9 +341,10 @@ export default function LibraryPanel({
           isOpen={isExternalImportOpen}
           onClose={() => setIsExternalImportOpen(false)}
           onSuccess={(result) => {
-            if (onNotification && result?.addedPrompts > 0) {
+            const count = result?.importedCount ?? result?.addedPrompts ?? 0;
+            if (onNotification && count > 0) {
               onNotification(
-                `Successfully imported ${result.addedPrompts} prompt${result.addedPrompts === 1 ? '' : 's'}.`,
+                `Successfully imported ${count} prompt${count === 1 ? '' : 's'}.`,
                 'success'
               );
             }

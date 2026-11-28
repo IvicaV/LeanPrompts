@@ -575,7 +575,7 @@ export default function Dashboard() {
   const sessionCache = useRef({});
 
   // Sichert die Dateien für genau einen Schritt asynchron im Hintergrund
-  const saveStepFilesToDB = async (promptId, stepId, files) => {
+  const saveStepFilesToDB = async (promptId, stepId, files, legacyKey = null) => {
     if (!promptId || !stepId) return;
     try {
       // Bestehenden Cache für diesen Prompt laden
@@ -602,6 +602,9 @@ export default function Dashboard() {
         reader.readAsDataURL(f);
       })));
 
+      if (legacyKey && legacyKey !== stepId && existingCache[legacyKey] !== undefined) {
+        delete existingCache[legacyKey];
+      }
       existingCache[stepId] = serialized;
       await dbAPI.saveSessionCache(promptId, existingCache);
 
@@ -1935,9 +1938,9 @@ const initiateWorkflow = async (promptId) => {
     setVariableValues(newVars);
     saveValuesToCache(activePromptId, newVars);
 
-    // Wenn es sich um eine Dateivariable handelt, sichere sie isoliert
-    if (key.startsWith('file:') || key.startsWith('!file:')) {
-      saveStepFilesToDB(activePromptId, key, val);
+    // Wenn es sich um eine Dateivariable handelt, sichere sie isoliert unter dem normalisierten Key
+    if (cleanKey.toLowerCase().startsWith('file:')) {
+      saveStepFilesToDB(activePromptId, cleanKey, val, legacyKey);
     }
 
     // Persistiert Textänderungen sofort für das Popup (Kaltstart-sicher)

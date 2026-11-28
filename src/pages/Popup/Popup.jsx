@@ -192,6 +192,8 @@ export default function Popup() {
     const inputRef = useRef(null);
     const llmScrollRef = useRef(null);
     const liveSyncTimer = useRef(null);
+    const hoveredDropzoneRef = useRef(null);
+    const hoverPasteCtxRef = useRef(null);
 
     // --- 2. INITIALIZATION ---
     useEffect(() => {
@@ -385,6 +387,105 @@ export default function Popup() {
             window.removeEventListener('drop', preventDefault);
         };
     }, []);
+
+    // ZERO-REGRESSION: Reset hover-paste target on view/prompt/step switches
+    useEffect(() => {
+        hoveredDropzoneRef.current = null;
+        return () => {
+            hoveredDropzoneRef.current = null;
+        };
+    }, [view, selectedPrompt?.id, selectedStepId]);
+
+    // ZERO-REGRESSION: Hover & Ctrl+V File Paste on Page 2 (Inspector Parity)
+    useEffect(() => {
+        if (view !== 'fill') return;
+
+        const handleGlobalHoverPaste = (e) => {
+            const zone = hoveredDropzoneRef.current;
+            if (!zone) return;
+
+            const items = e.clipboardData?.items;
+            if (!items || items.length === 0) return;
+
+            const rawFiles = [];
+            for (let i = 0; i < items.length; i++) {
+                if (items[i].kind === 'file') {
+                    const f = items[i].getAsFile();
+                    if (f) rawFiles.push(f);
+                }
+            }
+
+            // Pure text paste: never interfere with native input/textarea pasting
+            if (rawFiles.length === 0) return;
+
+            e.preventDefault();
+            e.stopPropagation();
+
+            const ctx = hoverPasteCtxRef.current;
+            if (!ctx?.selectedPrompt) return;
+
+            const isGlobal = zone === 'global';
+            const varName = !isGlobal && zone.startsWith('var:') ? zone.substring(4) : null;
+            if (!isGlobal && !varName) return;
+            if (isGlobal && !ctx.selectedStepId) return;
+
+            let existingFiles = [];
+            if (isGlobal) {
+                existingFiles = ctx.stepFiles[ctx.selectedStepId] || [];
+            } else {
+                const cleanKey = varName.replace(/^!/, '').replace(/^!file:/i, 'file:');
+                const existingVal = ctx.variableValues[cleanKey] !== undefined
+                    ? ctx.variableValues[cleanKey]
+                    : ctx.variableValues[varName];
+                existingFiles = Array.isArray(existingVal) ? existingVal : [];
+            }
+
+            let duplicateCount = 0;
+            const preparedFiles = [];
+            for (let idx = 0; idx < rawFiles.length; idx++) {
+                const f = rawFiles[idx];
+                const isGenericImage = !f.name || f.name === 'image.png';
+                if (!isGenericImage && existingFiles.some(ex => ex.name === f.name && ex.size === f.size)) {
+                    duplicateCount++;
+                    continue;
+                }
+                const ext = (f.type && f.type.split('/')[1]) || 'png';
+                const finalFile = isGenericImage
+                    ? new File(
+                        [f],
+                        `clipboard-${Date.now().toString().slice(-4)}${idx > 0 ? `-${idx}` : ''}.${ext}`,
+                        { type: f.type || 'image/png', lastModified: f.lastModified || Date.now() }
+                    )
+                    : f;
+                preparedFiles.push(finalFile);
+            }
+
+            if (duplicateCount > 0) {
+                ctx.showNotify(`${duplicateCount} file(s) ignored (already attached).`, 'warning');
+            }
+
+            const accepted = filterOversizedFiles(preparedFiles, (rejected) => {
+                ctx.showNotify(`"${rejected.name}" exceeds 25 MB limit`, 'warning');
+            });
+            if (accepted.length === 0) return;
+
+            if (isGlobal) {
+                const nextStepFiles = {
+                    ...ctx.stepFiles,
+                    [ctx.selectedStepId]: [...existingFiles, ...accepted]
+                };
+                setStepFiles(nextStepFiles);
+                ctx.saveSessionData(ctx.variableValues, nextStepFiles, ctx.selectedPrompt.id);
+            } else {
+                ctx.handleVariableChange(varName, [...existingFiles, ...accepted]);
+            }
+
+            ctx.showNotify(`Attached ${accepted.length} file(s) from clipboard`, 'success');
+        };
+
+        window.addEventListener('paste', handleGlobalHoverPaste, true);
+        return () => window.removeEventListener('paste', handleGlobalHoverPaste, true);
+    }, [view]);
 
     // Robust Scroll Detection (Fixes missing arrows on load/change)
     useEffect(() => {
@@ -2121,6 +2222,16 @@ export default function Popup() {
         handleKeyDownRef.current = handleKeyDown;
     });
 
+    hoverPasteCtxRef.current = {
+        selectedPrompt,
+        selectedStepId,
+        variableValues,
+        stepFiles,
+        handleVariableChange,
+        saveSessionData,
+        showNotify
+    };
+
     useEffect(() => {
         const onGlobalKeyDown = (e) => {
             if (e.defaultPrevented) return;
@@ -2637,24 +2748,42 @@ export default function Popup() {
                                                                                 <div className="space-y-2">
                                                                                     {Array.isArray(varFiles) && varFiles.length > 0 && (
                                                                                         <div className="space-y-1">
-                                                                                            {varFiles.map((file, idx) => (
-                                                                                                <div key={idx} className="flex items-center justify-between p-1.5 bg-bg-elevated rounded border border-border text-xs text-text-main">
-                                                                                                    <div className="flex items-center gap-2 truncate">
-                                                                                                        <FileIcon size={12} className="text-primary shrink-0" />
-                                                                                                        <span className="truncate">{file.name}</span>
-                                                                                                    </div>
-                                                                                                    <button
-                                                                                                        onClick={(e) => {
-                                                                                                            e.stopPropagation();
-                                                                                                            const next = varFiles.filter((_, i) => i !== idx);
-                                                                                                            handleVariableChange(v.name, next.length > 0 ? next : null);
-                                                                                                        }}
-                                                                                                        className="text-text-muted hover:text-red-400 p-1"
+                                                                                            {varFiles.map((file, idx) => {
+                                                                                                const isGhost = Boolean(file && (file.isGhost || (!file.data && !(file instanceof Blob))));
+                                                                                                return (
+                                                                                                    <div
+                                                                                                        key={idx}
+                                                                                                        className={`flex items-center justify-between gap-2 p-1.5 bg-bg-elevated rounded border text-xs text-text-main ${
+                                                                                                            isGhost ? 'border-amber-500/30 bg-amber-500/5' : 'border-border'
+                                                                                                        }`}
                                                                                                     >
-                                                                                                        <X size={12} />
-                                                                                                    </button>
-                                                                                                </div>
-                                                                                            ))}
+                                                                                                        <div className="flex items-center gap-2 min-w-0 truncate" title={file?.name}>
+                                                                                                            <FileIcon size={12} className={`shrink-0 ${isGhost ? 'text-amber-500' : 'text-primary'}`} />
+                                                                                                            <span className={`truncate ${isGhost ? 'text-amber-500 font-medium' : ''}`}>
+                                                                                                                {file?.name}
+                                                                                                            </span>
+                                                                                                        </div>
+                                                                                                        <div className="flex items-center gap-2 shrink-0">
+                                                                                                            {isGhost ? (
+                                                                                                                <span className="text-[9px] text-amber-500 font-bold uppercase tracking-wider">Missing</span>
+                                                                                                            ) : (
+                                                                                                                <span className="text-[10px] text-text-faint">{formatFileSize(file?.size)}</span>
+                                                                                                            )}
+                                                                                                            <button
+                                                                                                                onClick={(e) => {
+                                                                                                                    e.stopPropagation();
+                                                                                                                    const next = varFiles.filter((_, i) => i !== idx);
+                                                                                                                    handleVariableChange(v.name, next.length > 0 ? next : null);
+                                                                                                                }}
+                                                                                                                className="text-text-muted hover:text-red-400 p-1"
+                                                                                                                title="Remove file"
+                                                                                                            >
+                                                                                                                <X size={12} />
+                                                                                                            </button>
+                                                                                                        </div>
+                                                                                                    </div>
+                                                                                                );
+                                                                                            })}
                                                                                         </div>
                                                                                     )}
 
@@ -2678,6 +2807,8 @@ export default function Popup() {
                                                                                             if (e.currentTarget.contains(e.relatedTarget)) return;
                                                                                             setDraggingVars(prev => ({ ...prev, [v.name]: false }));
                                                                                         }}
+                                                                                        onMouseEnter={() => { hoveredDropzoneRef.current = `var:${v.name}`; }}
+                                                                                        onMouseLeave={() => { hoveredDropzoneRef.current = null; }}
                                                                                         onDrop={(e) => {
                                                                                             e.preventDefault();
                                                                                             e.stopPropagation();
@@ -2933,6 +3064,8 @@ export default function Popup() {
                                         if (e.currentTarget.contains(e.relatedTarget)) return;
                                         setIsDragging(false);
                                     }}
+                                    onMouseEnter={() => { hoveredDropzoneRef.current = 'global'; }}
+                                    onMouseLeave={() => { hoveredDropzoneRef.current = null; }}
                                     onDrop={(e) => {
                                         e.preventDefault(); e.stopPropagation();
                                         setIsDragging(false);
@@ -3213,11 +3346,19 @@ export default function Popup() {
                         < div id="popup-llm-bar" className="relative flex-1 min-w-0 h-10 flex items-center group/llm mr-0 pl-3 pr-3" >
                             {/* REAKTIVES LABEL & GHOST-FILE WARNER */}
                             {(() => {
+                                const isGhostFile = (f) => Boolean(f && (f.isGhost || (!f.data && !(f instanceof Blob))));
                                 let hasGhost = false;
-                                if (view === 'fill' && selectedStepId && stepFiles[selectedStepId]) {
-                                    hasGhost = stepFiles[selectedStepId].some(f => f.isGhost || (!f.data && !(f instanceof Blob)));
+                                if (view === 'fill' && selectedStepId) {
+                                    const stepHasGhost = (stepFiles[selectedStepId] || []).some(isGhostFile);
+                                    const varHasGhost = Object.entries(variableValues || {}).some(([k, val]) => {
+                                        const lowerKey = k.toLowerCase();
+                                        if (!lowerKey.startsWith('file:') && !lowerKey.startsWith('!file:')) return false;
+                                        const arr = Array.isArray(val) ? val : (val ? [val] : []);
+                                        return arr.some(isGhostFile);
+                                    });
+                                    hasGhost = stepHasGhost || varHasGhost;
                                 } else if (activeSource === 'quick') {
-                                    hasGhost = quickPromptFiles.some(f => f.isGhost || (!f.data && !(f instanceof Blob)));
+                                    hasGhost = (quickPromptFiles || []).some(isGhostFile);
                                 }
                                 
                                 // Die neue atomare Komponente rendert das Label und (falls nötig) die Warnung
@@ -3302,7 +3443,8 @@ export default function Popup() {
                                         navigator.clipboard.writeText(filteredPrompts[selectedIndex].content || "");
                                     }
                                     showNotify("Copied to clipboard!", 'success');
-                                    setTimeout(() => window.close(), 1000);
+                                    const isSidebar = new URLSearchParams(window.location.search).get('mode') === 'sidebar';
+                                    if (!isSidebar) setTimeout(() => window.close(), 1000);
                                 }}
                                 className="w-9 h-9 flex items-center justify-center rounded-xl bg-bg-surface border border-border dark:border-zinc-800 text-text-faint dark:text-zinc-400 dark:hover:text-white hover:text-primary dark:hover:border-zinc-600 hover:border-primary/30 transition-all hover:shadow-lg active:scale-95"
                                 title="Copy to Clipboard"
