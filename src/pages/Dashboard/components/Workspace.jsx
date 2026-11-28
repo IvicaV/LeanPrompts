@@ -1050,7 +1050,7 @@ export default function Workspace({
                         <React.Fragment key={step.id}>
                             <div
                                 data-step-id={step.id}
-                                className={`group relative transition-all duration-300 ${isStepActive ? 'ring-1 ring-primary/30 rounded-lg p-1 -m-1' : ''}`}
+                                className={`group relative transition-all duration-300 ${isStepActive ? 'ring-[1.5px] ring-primary/40 rounded-lg p-1 -m-1' : ''}`}
                                 onClick={() => onStepFocus(step.id)}
                             >
                                 <div
