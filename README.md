@@ -270,10 +270,8 @@ I built LeanPrompts for speed. Keep your hands on the keyboard. *(Configure glob
 ### 1. Install the Browser Extension (Free)
 Install directly from your browser's official store for automatic updates and secure sandboxing:
 
-*   🌐 **Chrome, Edge, Brave, Arc & Chromium:**  
+*   🌐 **Chrome, Opera, Edge, Brave, Arc & Chromium:**  
     👉 **[Install from Chrome Web Store](https://chromewebstore.google.com/detail/leanprompts-studio/pbdbopolbilaemiphldmecmlppedajnd)**
-*   🔴 **Opera & Opera GX:**  
-    👉 **[Install from Opera Add-ons](https://addons.opera.com/de/extensions/details/leanprompts-studio/)**
 
 ---
 
