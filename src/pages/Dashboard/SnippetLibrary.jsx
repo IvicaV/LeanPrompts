@@ -56,6 +56,7 @@ import { ExternalLink } from 'lucide-react';
 import { LlmInjectLabel, LlmIconButton } from '../../components/llm/LlmInjectBar';
 import ToolbarButton from '../../components/ToolbarButton';
 import VariableHelperModal from '../../components/VariableHelperModal';
+import { hasPendingSnapshot } from '../../utils/snapshotUtils';
 
 
 export default function SnippetLibrary({
@@ -208,6 +209,18 @@ export default function SnippetLibrary({
     const [isCreatingCollection, setIsCreatingCollection] = useState(false);
     const [newCollectionName, setNewCollectionName] = useState("");
     const [isSavingSnapshot, setIsSavingSnapshot] = useState(false);
+
+    // --- PENDING SNAPSHOT DETECTION (O(1) on keystrokes) ---
+    const activeSnippetVersions = useMemo(() => {
+        if (!Array.isArray(snippets) || !activeSnippetId) return null;
+        const activeSnippet = snippets.find(s => s && s.id === activeSnippetId);
+        return activeSnippet?.versions || null;
+    }, [snippets, activeSnippetId]);
+
+    const hasPendingSnippetSnapshot = useMemo(
+        () => hasPendingSnapshot(editContent, activeSnippetVersions),
+        [editContent, activeSnippetVersions]
+    );
 
     // RENAME LOGIC STATE
     const [renameConfig, setRenameConfig] = useState(null); // { oldName, newName, usages }
@@ -1691,7 +1704,9 @@ export default function SnippetLibrary({
                                         onClick={handleTakeSnapshot}
                                         disabled={isSavingSnapshot}
                                         title="Create Snapshot"
-                                        className="group hover:text-primary hover:bg-primary/5"
+                                        className={!isSavingSnapshot && hasPendingSnippetSnapshot
+                                            ? "group text-amber-600/85 dark:text-amber-400/75 hover:text-amber-700 dark:hover:text-amber-300 hover:bg-amber-500/10"
+                                            : "group hover:text-primary hover:bg-primary/5"}
                                     >
                                         {isSavingSnapshot ? <Check size={18} /> : <Save size={18} className="group-hover:brightness-110" />}
                                     </ToolbarButton>
@@ -2187,9 +2202,11 @@ export default function SnippetLibrary({
                                         <button
                                             onClick={handleTakeSnapshot}
                                             disabled={isSavingSnapshot}
-                                            className={`px-3 py-1.5 rounded-md transition-all text-[10px] font-bold uppercase tracking-wider flex items-center gap-2 border border-transparent select-none ${isSavingSnapshot
-                                                ? 'bg-emerald-500/10 text-emerald-500'
-                                                : 'bg-primary/10 text-primary hover:bg-primary/25 hover:brightness-110'
+                                            className={`px-3 py-1.5 rounded-md transition-all text-[10px] font-bold uppercase tracking-wider flex items-center gap-2 border select-none ${isSavingSnapshot
+                                                ? 'bg-emerald-500/10 text-emerald-500 border-transparent'
+                                                : hasPendingSnippetSnapshot
+                                                    ? 'bg-amber-500/[0.08] text-amber-700/90 dark:text-amber-300/90 border-amber-500/25 hover:bg-amber-500/15 hover:border-amber-500/40'
+                                                    : 'bg-primary/10 text-primary border-transparent hover:bg-primary/25 hover:brightness-110'
                                                 }`}
                                             title="Create Snapshot"
                                         >

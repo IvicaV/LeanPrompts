@@ -42,6 +42,7 @@ import VariableHelperModal from '../../../components/VariableHelperModal';
 import VariableHelperCallout from '../../../components/VariableHelperCallout';
 import ShareWorkflowCallout from '../../../components/ShareWorkflowCallout';
 import useOnboardingStore from '../../../stores/onboardingStore';
+import { hasPendingSnapshot } from '../../../utils/snapshotUtils';
 
 
 /**
@@ -82,6 +83,34 @@ export default function Workspace({
     // --- STEP CONTEXT MENU STATE ---
     const [activeStepMenuId, setActiveStepMenuId] = React.useState(null);
     const [stepMenuPopupPos, setStepMenuPopupPos] = React.useState({ top: 0, left: 0 });
+
+    // --- PENDING SNAPSHOT DETECTION (O(1) on keystrokes) ---
+    const inactivePendingCount = React.useMemo(() => {
+        const chain = activePrompt?.chain;
+        if (!Array.isArray(chain)) return 0;
+        let count = 0;
+        for (let i = 0; i < chain.length; i++) {
+            const step = chain[i];
+            if (step && step.id !== activeStepId && hasPendingSnapshot(step.content, step.versions)) {
+                count++;
+            }
+        }
+        return count;
+    }, [activePrompt?.chain, activeStepId]);
+
+    const activeStepVersions = React.useMemo(() => {
+        const chain = activePrompt?.chain;
+        if (!Array.isArray(chain)) return null;
+        const activeStep = chain.find(s => s && s.id === activeStepId);
+        return activeStep?.versions || null;
+    }, [activePrompt?.chain, activeStepId]);
+
+    const activeStepHasPending = React.useMemo(
+        () => hasPendingSnapshot(localEditorContent, activeStepVersions),
+        [localEditorContent, activeStepVersions]
+    );
+
+    const hasPendingSnapshots = inactivePendingCount > 0 || activeStepHasPending;
 
     // --- VARIABLE HELPER MODAL STATE ---
     const [isVariableHelperOpen, setIsVariableHelperOpen] = React.useState(false);
@@ -703,6 +732,7 @@ export default function Workspace({
                             onClick={onManualSnapshot}
                             disabled={isSaving}
                             title="Create Snapshot (freezes the current state of all modified steps in their history for easy restoration)."
+                            className={!isSaving && hasPendingSnapshots ? "bg-amber-500/[0.06] text-amber-700/90 dark:text-amber-300/90 border-amber-500/25 hover:bg-amber-500/[0.12] hover:text-amber-800 dark:hover:text-amber-200 hover:border-amber-500/40" : ""}
                         >
                             {isSaving ? <Check size={14} /> : <Save size={14} />}
                             {isSaving ? "Snapshot Created" : "Create Snapshot"}
@@ -1045,6 +1075,9 @@ export default function Workspace({
                 {(activePrompt.chain || []).map((step, index) => {
                     const isStepActive = activeStepId === step.id;
                     const isOnlyStep = (activePrompt.chain || []).length === 1;
+                    const stepHasPendingSnapshot = isStepActive
+                        ? activeStepHasPending
+                        : hasPendingSnapshot(step.content, step.versions);
 
                     return (
                         <React.Fragment key={step.id}>
@@ -1177,7 +1210,9 @@ export default function Workspace({
                                             onClick={(e) => { e.stopPropagation(); onSaveStep(step.id); }}
                                             className={`p-1.5 rounded-md text-xs transition-all flex items-center gap-1 ${savingStepId === step.id
                                                 ? 'text-green-400 bg-green-400/10'
-                                                : 'text-text-muted hover:text-primary hover:bg-bg-hover'
+                                                : stepHasPendingSnapshot
+                                                    ? 'text-amber-600/85 dark:text-amber-400/75 hover:text-amber-700 dark:hover:text-amber-300 hover:bg-bg-hover'
+                                                    : 'text-text-muted hover:text-primary hover:bg-bg-hover'
                                                 }`}
                                             title="Create a snapshot of this step in its history."
                                         >

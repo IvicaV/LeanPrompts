@@ -23,6 +23,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { History, RotateCcw, Trash2, Edit2, FileDiff, Eye, GitCommitVertical, Save } from 'lucide-react';
 import usePromptStore from '../stores/promptStore';
 import DiffViewer from './DiffViewer';
+import { hasPendingSnapshot } from '../utils/snapshotUtils';
 
 /**
  * VersionHistory Component
@@ -107,7 +108,7 @@ export default function VersionHistory({
     };
 
     const historyList = versions || [];
-    const hasUnsavedChanges = currentContent && historyList.length > 0 && currentContent.trim() !== historyList[0].content.trim();
+    const hasUnsavedChanges = hasPendingSnapshot(currentContent, historyList);
 
     return (
         <div className="flex flex-col h-full bg-bg text-text-main">
